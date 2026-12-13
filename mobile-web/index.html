@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="直播小抄本" />
+  <title>直播悬浮小抄本</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- 顶部栏 -->
+    <header class="top-bar">
+      <button id="btnNickname" class="nick-pill" title="点击修改抖音账号昵称">
+        <span class="status-dot" id="sseDot"></span>
+        <span id="nicknameDisplay">未设置抖音昵称</span>
+        <span class="edit-icon">✎</span>
+      </button>
+      <div class="top-actions">
+        <button id="btnRefresh" class="icon-btn" title="同步最新话术">↻</button>
+        <button id="btnCollapse" class="icon-btn floating-only" title="收起为悬浮球">─</button>
+      </div>
+    </header>
+
+    <!-- 场次切换 + 模式 Tab -->
+    <section class="control-bar">
+      <div class="tab-row">
+        <button id="tabOfficial" class="tab-btn active">官方派发</button>
+        <button id="tabPersonal" class="tab-btn">我的快捷</button>
+      </div>
+
+      <div id="campaignRow" class="campaign-row">
+        <select id="campaignSelect" class="campaign-select" aria-label="切换直播场次"></select>
+      </div>
+
+      <div id="groupBar" class="group-bar"></div>
+    </section>
+
+    <!-- 主内容列表 -->
+    <main id="scriptList" class="script-list"></main>
+
+    <!-- 底部操作条 -->
+    <footer class="bottom-bar">
+      <label class="auto-collapse-wrap floating-only">
+        <input type="checkbox" id="chkAutoCollapse" checked />
+        <span>复制后自动收起悬浮窗</span>
+      </label>
+      <span id="syncHint" class="sync-hint">人工点击复制，再到直播间手动粘贴发送</span>
+    </footer>
+  </div>
+
+  <!-- 同 Wi-Fi / 同 IP 封控全屏锁定遮罩 -->
+  <div id="ipBlockModal" class="modal hidden" style="z-index: 2000;">
+    <div class="modal-card" style="text-align: center;">
+      <div style="font-size: 36px; margin-bottom: 8px;">🚫</div>
+      <h2 class="modal-title" style="color: #dc2626;">网络 IP 风控已锁定剪贴板</h2>
+      <p id="ipBlockMessage" class="modal-desc">
+        检测到同一 Wi-Fi / 局域网 IP 下有多个账号同时使用，已暂停剪贴板功能。请关闭 Wi-Fi 改用独立手机 4G/5G 流量后重试。
+      </p>
+      <div class="modal-actions">
+        <button id="btnRecheckIp" class="btn-primary">我已切换流量，重新检测</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 轻提示 Toast -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- 首次/修改抖音昵称弹窗 -->
+  <div id="nicknameModal" class="modal hidden">
+    <div class="modal-card">
+      <h2 class="modal-title">设置抖音账号昵称</h2>
+      <p class="modal-desc">请手动输入与管理员登记一致的抖音昵称，确认本轮排班后即可收到对应话术。</p>
+      <input
+        id="nicknameInput"
+        class="modal-input"
+        type="text"
+        maxlength="50"
+        placeholder="例如：抖音号_小王"
+        autocomplete="off"
+      />
+      <div class="modal-error hidden" id="nicknameError"></div>
+      <div class="modal-actions">
+        <button id="btnCancelNick" class="btn-secondary hidden">取消</button>
+        <button id="btnSaveNick" class="btn-primary">确认进入</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 新增/编辑个人快捷话术弹窗 -->
+  <div id="personalModal" class="modal hidden">
+    <div class="modal-card">
+      <h2 class="modal-title" id="personalModalTitle">新增我的快捷话术</h2>
+      <p class="modal-desc">仅保存在你自己的手机本地，不会上报后台统计。</p>
+      <input id="personalTitleInput" class="modal-input" type="text" maxlength="40" placeholder="短标题（如：问尺码）" />
+      <textarea id="personalContentInput" class="modal-textarea" rows="3" maxlength="300" placeholder="输入要复制的完整话术内容..."></textarea>
+      <div class="modal-actions">
+        <button id="btnCancelPersonal" class="btn-secondary">取消</button>
+        <button id="btnSavePersonal" class="btn-primary">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

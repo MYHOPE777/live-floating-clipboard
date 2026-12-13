@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: live-floating-clipboard
+    runtime: docker
+    region: singapore
+    plan: free
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: PORT
+        value: "10000"
+      - key: TRUST_PROXY
+        value: "1"
+      - key: ADMIN_USER
+        value: "admin"
+      - key: ADMIN_PASS
+        sync: false
+      - key: TOKEN_SECRET
+        generateValue: true
+      - key: TURSO_DATABASE_URL
+        sync: false
+      - key: TURSO_AUTH_TOKEN
+        sync: false

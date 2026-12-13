@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>直播悬浮剪贴板 — 运营管理后台</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <!-- 登录页 -->
+  <div id="loginView" class="login-wrap">
+    <div class="login-card">
+      <h1>直播悬浮剪贴板</h1>
+      <p class="subtitle">运营管理后台 · 话术派发与工作量统计</p>
+      <div class="form-group">
+        <label>管理员账号</label>
+        <input id="loginUser" type="text" placeholder="请输入账号" autocomplete="username" />
+      </div>
+      <div class="form-group">
+        <label>密码</label>
+        <input id="loginPass" type="password" placeholder="请输入密码" autocomplete="current-password" />
+      </div>
+      <div id="loginError" class="error-text hidden"></div>
+      <button id="btnLogin" class="btn btn-primary btn-block">登录后台</button>
+    </div>
+  </div>
+
+  <!-- 主后台界面 -->
+  <div id="adminView" class="admin-layout hidden">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-title">直播剪贴板后台</div>
+        <div class="brand-sub" id="onlineBadge">在线手机：--</div>
+      </div>
+      <nav class="nav-menu">
+        <button class="nav-item active" data-page="campaigns">📋 场次与话术管理</button>
+        <button class="nav-item" data-page="users">👥 用户管理</button>
+        <button class="nav-item" data-page="workload">📊 场次工作量统计</button>
+        <button class="nav-item" data-page="logs">🧾 复制明细流水</button>
+      </nav>
+      <div class="sidebar-footer">
+        <a class="nav-link" href="/m/" target="_blank">📱 打开手机话术端</a>
+        <button id="btnLogout" class="btn btn-ghost btn-sm">退出登录</button>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <!-- 页面 1：场次与话术管理 -->
+      <section id="page-campaigns" class="page-section">
+        <div class="page-header">
+          <h2>场次（轮次）与话术管理</h2>
+          <div class="header-actions">
+            <button id="btnNewCampaign" class="btn btn-primary">+ 新建直播场次</button>
+          </div>
+        </div>
+
+        <div class="split-layout">
+          <!-- 左栏：场次列表 -->
+          <div class="panel left-panel">
+            <div class="panel-title">所有直播场次</div>
+            <div id="campaignList" class="campaign-list"></div>
+          </div>
+
+          <!-- 右栏：当前场次的排班、清空与话术 -->
+          <div class="panel right-panel">
+            <div id="campaignEmptyHint" class="empty-box">请先在左侧选择或新建一个直播场次</div>
+            <div id="campaignDetail" class="hidden">
+              <div class="detail-toolbar">
+                <div>
+                  <h3 id="currentCampaignTitle" class="detail-title"></h3>
+                  <div id="currentCampaignMeta" class="detail-meta"></div>
+                </div>
+                <div class="toolbar-btns">
+                  <button id="btnAssignUsers" class="btn btn-info">👥 排班 / 预选人员</button>
+                  <button id="btnAddGroup" class="btn btn-primary">+ 新增分组</button>
+                  <button id="btnCloneCampaign" class="btn btn-secondary">克隆到新场次</button>
+                  <button id="btnClearScripts" class="btn btn-danger">🧹 下播一键清空</button>
+                </div>
+              </div>
+              <div id="scriptTree" class="script-tree"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 页面 2：用户管理 -->
+      <section id="page-users" class="page-section hidden">
+        <div class="page-header">
+          <h2>用户管理（抖音账号昵称名册）</h2>
+          <div class="header-actions">
+            <input id="userSearchInput" class="input-inline" type="text" placeholder="搜索抖音昵称或备注..." />
+            <button id="btnBatchAddUser" class="btn btn-secondary">批量导入昵称</button>
+            <button id="btnAddUser" class="btn btn-primary">+ 新增用户</button>
+          </div>
+        </div>
+
+        <!-- 同 Wi-Fi / 同 IP 封控面板 -->
+        <div class="panel" style="margin-bottom: 16px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+            <div>
+              <strong>🛡️ 同 Wi-Fi / 同 IP 封控</strong>
+              <span style="font-size:12px;color:#64748b;margin-left:8px;">同一局域网/公网 IP 下出现 2 个及以上用户时，自动锁死剪贴板</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;cursor:pointer;">
+                <input type="checkbox" id="chkIpBlockEnabled" checked />
+                <span>启用同 IP 封控</span>
+              </label>
+              <label style="font-size:13px;color:#64748b;">
+                活跃窗口
+                <input id="inputIpWindow" type="number" min="1" max="1440" value="30" class="input-inline" style="width:68px;padding:4px 8px;" />
+                分钟
+              </label>
+              <button id="btnSaveIpGuard" class="btn btn-primary btn-sm">保存规则</button>
+              <button id="btnClearIpConflicts" class="btn btn-secondary btn-sm">清空全部 IP 记录</button>
+            </div>
+          </div>
+          <div id="ipConflictBox" style="margin-top:10px;font-size:13px;color:#64748b;">正在加载网络风控状态...</div>
+        </div>
+
+        <div class="panel">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>抖音账号昵称</th>
+                  <th>内部备注</th>
+                  <th>平台</th>
+                  <th>设备绑定</th>
+                  <th>状态</th>
+                  <th>最后活跃</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="userTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 页面 3：场次工作量统计 -->
+      <section id="page-workload" class="page-section hidden">
+        <div class="page-header">
+          <h2>场次工作量统计看板</h2>
+          <div class="header-actions">
+            <select id="statCampaignSelect" class="input-inline"></select>
+            <input id="statStartDate" class="input-inline" type="date" />
+            <span>至</span>
+            <input id="statEndDate" class="input-inline" type="date" />
+            <input id="statKeyword" class="input-inline" type="text" placeholder="搜抖音昵称..." />
+            <button id="btnQueryWorkload" class="btn btn-primary">查询</button>
+            <button id="btnExportWorkload" class="btn btn-success">导出工作量 Excel(CSV)</button>
+          </div>
+        </div>
+
+        <div class="stat-cards">
+          <div class="stat-card">
+            <div class="stat-label">本轮预选人数（应到）</div>
+            <div class="stat-value" id="statAssigned">0</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">已参与复制（实到）</div>
+            <div class="stat-value text-success" id="statActive">0</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">未动人数（0 复制）</div>
+            <div class="stat-value text-danger" id="statIdle">0</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">本场总复制次数</div>
+            <div class="stat-value text-primary" id="statTotalCopies">0</div>
+          </div>
+        </div>
+
+        <div class="sub-tabs">
+          <button id="subTabByUser" class="sub-tab active">按人看工作量（含未动名单）</button>
+          <button id="subTabByScript" class="sub-tab">按话术看热度</button>
+        </div>
+
+        <div class="panel" id="panelByUser">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>抖音账号昵称</th>
+                  <th>内部备注</th>
+                  <th>复制总次数</th>
+                  <th>限时接单 / 响应</th>
+                  <th>活跃时段（每15分一格）</th>
+                  <th>最长发呆</th>
+                  <th>复制话术明细</th>
+                </tr>
+              </thead>
+              <tbody id="workloadUserBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel hidden" id="panelByScript">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>话术标题</th>
+                  <th>话术正文快照</th>
+                  <th>总复制次数</th>
+                  <th>复制人数（去重）</th>
+                </tr>
+              </thead>
+              <tbody id="workloadScriptBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 页面 4：复制明细流水 -->
+      <section id="page-logs" class="page-section hidden">
+        <div class="page-header">
+          <h2>复制明细流水</h2>
+          <div class="header-actions">
+            <select id="logCampaignSelect" class="input-inline"></select>
+            <input id="logKeyword" class="input-inline" type="text" placeholder="搜抖音昵称或话术..." />
+            <button id="btnQueryLogs" class="btn btn-primary">查询</button>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>复制时间</th>
+                  <th>抖音账号昵称</th>
+                  <th>所属场次</th>
+                  <th>话术标题</th>
+                  <th>话术正文快照</th>
+                  <th>来源</th>
+                </tr>
+              </thead>
+              <tbody id="logsTableBody"></tbody>
+            </table>
+          </div>
+          <div class="pagination-bar" style="display:flex;align-items:center;justify-content:space-between;margin-top:12px;font-size:13px;color:#64748b;">
+            <span id="logsTotalInfo">共 0 条</span>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <button id="btnLogsPrev" class="btn btn-secondary btn-sm">上一页</button>
+              <span id="logsPageInfo">第 1 页</span>
+              <button id="btnLogsNext" class="btn btn-secondary btn-sm">下一页</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 通用弹窗容器 -->
+  <div id="modalOverlay" class="modal-overlay hidden">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 id="modalTitle"></h3>
+        <button id="btnCloseModal" class="btn-icon">✕</button>
+      </div>
+      <div id="modalBody" class="modal-body"></div>
+      <div id="modalFooter" class="modal-footer"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

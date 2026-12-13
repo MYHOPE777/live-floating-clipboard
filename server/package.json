@@ -1,0 +1,15 @@
+{
+  "name": "floating-clipboard-server",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "直播悬浮剪贴板后端 API 与 SSE 实时推送服务",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js"
+  },
+  "dependencies": {
+    "@libsql/client": "^0.18.0",
+    "cors": "^2.8.5",
+    "express": "^4.21.2"
+  }
+}

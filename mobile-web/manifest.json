@@ -1,0 +1,10 @@
+{
+  "name": "直播悬浮小抄本",
+  "short_name": "直播小抄本",
+  "description": "看直播人工一键复制预设话术助手",
+  "start_url": "/m/",
+  "display": "standalone",
+  "background_color": "#f4f6fb",
+  "theme_color": "#2563eb",
+  "orientation": "portrait"
+}
