@@ -434,34 +434,86 @@ html, body {
   display: none;
 }
 
-/* 安卓悬浮窗紧凑模式 */
+/* 安卓悬浮窗精致小窗紧凑模式 */
 body.floating-mode .floating-only {
   display: inline-flex;
 }
 
 body.floating-mode .top-bar {
-  padding: 6px 8px;
+  padding: 4px 6px;
+}
+
+body.floating-mode .nick-pill {
+  padding: 3px 8px;
+  font-size: 11px;
+}
+
+body.floating-mode .icon-btn {
+  width: 26px;
+  height: 26px;
+  font-size: 13px;
+  border-radius: 7px;
 }
 
 body.floating-mode .control-bar {
-  padding: 6px 8px;
-  gap: 6px;
+  padding: 4px 6px 5px;
+  gap: 4px;
+}
+
+body.floating-mode .tab-btn {
+  padding: 4px 6px;
+  font-size: 11px;
+}
+
+body.floating-mode .campaign-select {
+  padding: 4px 6px;
+  font-size: 11px;
+}
+
+body.floating-mode .group-chip {
+  padding: 3px 8px;
+  font-size: 10px;
 }
 
 body.floating-mode .script-list {
-  padding: 8px;
-  gap: 8px;
+  padding: 6px;
+  gap: 6px;
 }
 
 body.floating-mode .script-card {
-  padding: 9px 10px;
+  padding: 6px 8px;
+  gap: 6px;
+  border-radius: 10px;
+}
+
+body.floating-mode .group-tag,
+body.floating-mode .timed-badge {
+  font-size: 9px;
+  padding: 1px 4px;
+}
+
+body.floating-mode .script-title {
+  font-size: 12px;
+}
+
+body.floating-mode .script-content {
+  font-size: 11px;
+  line-height: 1.35;
+  -webkit-line-clamp: 2;
 }
 
 body.floating-mode .copy-btn {
-  min-width: 68px;
-  min-height: 44px;
-  font-size: 14px;
-  padding: 0 10px;
+  min-width: 52px;
+  min-height: 36px;
+  font-size: 12px;
+  padding: 0 8px;
+  border-radius: 9px;
+  box-shadow: 0 2px 0 #1d4ed8;
+}
+
+body.floating-mode .bottom-bar {
+  padding: 4px 6px;
+  font-size: 11px;
 }
 
 body.floating-mode .sync-hint {

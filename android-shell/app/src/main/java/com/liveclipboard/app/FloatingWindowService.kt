@@ -38,8 +38,14 @@ import androidx.core.app.NotificationCompat
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
+import kotlin.math.min
 
 class FloatingWindowService : Service() {
+
+    companion object {
+        const val ACTION_UPDATE_OPACITY = "com.liveclipboard.app.UPDATE_OPACITY"
+        private val OPACITY_PRESETS = intArrayOf(100, 85, 70, 55, 40)
+    }
 
     private lateinit var windowManager: WindowManager
     private lateinit var mainHandler: Handler
@@ -49,11 +55,14 @@ class FloatingWindowService : Service() {
 
     private var panelContainer: LinearLayout? = null
     private var panelParams: WindowManager.LayoutParams? = null
+    private var opacityBtn: TextView? = null
+    private var sizeBtn: TextView? = null
     private var webView: WebView? = null
 
-    private var isExpanded = false
     private var targetUrl = ""
     private var allowedOriginKey = ""
+    private var panelOpacityPercent = 88
+    private var isMediumSize = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -71,12 +80,24 @@ class FloatingWindowService : Service() {
         }
 
         val prefs = getSharedPreferences("live_clipboard_prefs", MODE_PRIVATE)
+
+        if (intent?.action == ACTION_UPDATE_OPACITY) {
+            val newOpacity = intent.getIntExtra("panel_opacity", panelOpacityPercent).coerceIn(35, 100)
+            applyPanelOpacity(newOpacity)
+            return START_STICKY
+        }
+
+        panelOpacityPercent = intent?.getIntExtra(
+            "panel_opacity",
+            prefs.getInt("panel_opacity", 88)
+        )?.coerceIn(35, 100) ?: prefs.getInt("panel_opacity", 88).coerceIn(35, 100)
+
         val incomingUrl = intent?.getStringExtra("server_url")?.trim()
         val resolvedUrl = if (!incomingUrl.isNullOrBlank()) {
             prefs.edit().putString("server_url", incomingUrl).apply()
             incomingUrl
         } else {
-            prefs.getString("server_url", "")?.trim() ?: ""
+            prefs.getString("server_url", "https://live-floating-clipboard.onrender.com/m/")?.trim() ?: ""
         }
 
         if (!resolvedUrl.startsWith("http://") && !resolvedUrl.startsWith("https://")) {
@@ -90,6 +111,7 @@ class FloatingWindowService : Service() {
         if (bubbleView == null) {
             setupFloatingViews()
         } else {
+            applyPanelOpacity(panelOpacityPercent)
             webView?.loadUrl(targetUrl)
         }
         return START_STICKY
@@ -125,6 +147,21 @@ class FloatingWindowService : Service() {
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
+    private fun calcPanelDimensions(medium: Boolean): Pair<Int, Int> {
+        val dm = resources.displayMetrics
+        return if (!medium) {
+            // 默认精致小窗：不超过屏幕宽 58%、高 36%，完全不挡主播和评论区
+            val w = min(dp(215), (dm.widthPixels * 0.58f).toInt())
+            val h = min(dp(265), (dm.heightPixels * 0.36f).toInt())
+            Pair(w, h)
+        } else {
+            // 中号窗口：需要浏览更多话术时一键切换
+            val w = min(dp(255), (dm.widthPixels * 0.68f).toInt())
+            val h = min(dp(340), (dm.heightPixels * 0.46f).toInt())
+            Pair(w, h)
+        }
+    }
+
     private fun overlayWindowType(): Int {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -134,12 +171,53 @@ class FloatingWindowService : Service() {
         }
     }
 
+    private fun applyPanelOpacity(percent: Int) {
+        panelOpacityPercent = percent.coerceIn(35, 100)
+        getSharedPreferences("live_clipboard_prefs", MODE_PRIVATE)
+            .edit()
+            .putInt("panel_opacity", panelOpacityPercent)
+            .apply()
+
+        opacityBtn?.text = "透${panelOpacityPercent}%"
+        val alphaVal = panelOpacityPercent / 100f
+        panelParams?.let { params ->
+            params.alpha = alphaVal
+            panelContainer?.let { container ->
+                runCatching { windowManager.updateViewLayout(container, params) }
+            }
+        }
+        bubbleParams?.let { bParams ->
+            bParams.alpha = (alphaVal + 0.12f).coerceAtMost(1.0f)
+            bubbleView?.let { bubble ->
+                runCatching { windowManager.updateViewLayout(bubble, bParams) }
+            }
+        }
+    }
+
+    private fun cycleOpacity() {
+        val next = OPACITY_PRESETS.firstOrNull { it < panelOpacityPercent - 4 } ?: OPACITY_PRESETS.first()
+        applyPanelOpacity(next)
+    }
+
+    private fun togglePanelSize() {
+        isMediumSize = !isMediumSize
+        sizeBtn?.text = if (isMediumSize) "缩小" else "放大"
+        val (w, h) = calcPanelDimensions(isMediumSize)
+        panelParams?.let { params ->
+            params.width = w
+            params.height = h
+            panelContainer?.let { container ->
+                runCatching { windowManager.updateViewLayout(container, params) }
+            }
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
     private fun setupFloatingViews() {
-        // 1. 创建可拖拽悬浮球
+        // 1. 创建小巧可拖拽悬浮球（44dp，不挡视野）
         val bubble = TextView(this).apply {
             text = "话术"
-            textSize = 13f
+            textSize = 11f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
@@ -151,15 +229,16 @@ class FloatingWindowService : Service() {
         }
 
         val bParams = WindowManager.LayoutParams(
-            dp(54),
-            dp(54),
+            dp(44),
+            dp(44),
             overlayWindowType(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = dp(12)
-            y = dp(240)
+            x = dp(10)
+            y = dp(220)
+            alpha = (panelOpacityPercent / 100f + 0.12f).coerceAtMost(1.0f)
         }
 
         var initX = 0
@@ -201,7 +280,7 @@ class FloatingWindowService : Service() {
         bubbleParams = bParams
         windowManager.addView(bubble, bParams)
 
-        // 2. 创建悬浮 Web 面板（按系统返回键自动收起）
+        // 2. 创建小巧悬浮 Web 面板（顶部集成：拖动条 + 透明度切换 + 尺寸切换 + 一键收起）
         val container = object : LinearLayout(this) {
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
                 if (event.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
@@ -213,22 +292,83 @@ class FloatingWindowService : Service() {
         }.apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply {
-                cornerRadius = dp(16).toFloat()
+                cornerRadius = dp(12).toFloat()
                 setColor(Color.WHITE)
                 setStroke(dp(1), Color.parseColor("#CBD5E1"))
             }
-            elevation = dp(10).toFloat()
+            elevation = dp(8).toFloat()
             visibility = View.GONE
         }
 
-        val dragHandle = TextView(this).apply {
-            text = "≡  按住拖动悬浮窗  ≡"
-            textSize = 11f
-            setTextColor(Color.parseColor("#64748B"))
-            gravity = Gravity.CENTER
-            setPadding(0, dp(6), 0, dp(6))
+        val headerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
             setBackgroundColor(Color.parseColor("#F1F5F9"))
+            setPadding(dp(6), dp(4), dp(6), dp(4))
         }
+
+        val dragHandle = TextView(this).apply {
+            text = "≡ 拖动"
+            textSize = 11f
+            setTextColor(Color.parseColor("#475569"))
+            setPadding(dp(4), dp(2), dp(6), dp(2))
+        }
+
+        val btnOpacity = TextView(this).apply {
+            text = "透${panelOpacityPercent}%"
+            textSize = 10f
+            setTextColor(Color.parseColor("#1D4ED8"))
+            setPadding(dp(6), dp(2), dp(6), dp(2))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(6).toFloat()
+                setColor(Color.parseColor("#DBEAFE"))
+            }
+            setOnClickListener { cycleOpacity() }
+        }
+        opacityBtn = btnOpacity
+
+        val btnSize = TextView(this).apply {
+            text = "放大"
+            textSize = 10f
+            setTextColor(Color.parseColor("#334155"))
+            setPadding(dp(6), dp(2), dp(6), dp(2))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(6).toFloat()
+                setColor(Color.parseColor("#E2E8F0"))
+            }
+            setOnClickListener { togglePanelSize() }
+        }
+        sizeBtn = btnSize
+
+        val btnMini = TextView(this).apply {
+            text = "─"
+            textSize = 12f
+            setTextColor(Color.parseColor("#334155"))
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(2), dp(6), dp(2))
+            setOnClickListener { collapsePanel() }
+        }
+
+        headerRow.addView(
+            dragHandle,
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        headerRow.addView(
+            btnOpacity,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                marginEnd = dp(4)
+            }
+        )
+        headerRow.addView(
+            btnSize,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                marginEnd = dp(4)
+            }
+        )
+        headerRow.addView(
+            btnMini,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        )
 
         val wv = WebView(this).apply {
             settings.javaScriptEnabled = true
@@ -243,7 +383,6 @@ class FloatingWindowService : Service() {
                     request: WebResourceRequest?
                 ): Boolean {
                     val url = request?.url?.toString() ?: return true
-                    // 严格限制同源导航，阻止跳转到外部不受信任网页调用 FloatingBridge
                     return extractOriginKey(url) != allowedOriginKey
                 }
             }
@@ -252,7 +391,7 @@ class FloatingWindowService : Service() {
         }
 
         container.addView(
-            dragHandle,
+            headerRow,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -267,16 +406,18 @@ class FloatingWindowService : Service() {
             )
         )
 
+        val (initW, initH) = calcPanelDimensions(false)
         val pParams = WindowManager.LayoutParams(
-            dp(296),
-            dp(420),
+            initW,
+            initH,
             overlayWindowType(),
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = dp(16)
-            y = dp(120)
+            x = dp(12)
+            y = dp(90)
+            alpha = panelOpacityPercent / 100f
         }
 
         var pInitX = 0
@@ -310,13 +451,11 @@ class FloatingWindowService : Service() {
     }
 
     private fun expandPanel() {
-        isExpanded = true
         bubbleView?.visibility = View.GONE
         panelContainer?.visibility = View.VISIBLE
     }
 
     private fun collapsePanel() {
-        isExpanded = false
         panelContainer?.visibility = View.GONE
         bubbleView?.visibility = View.VISIBLE
     }
@@ -346,7 +485,6 @@ class FloatingWindowService : Service() {
     inner class FloatingBridge {
         @JavascriptInterface
         fun copyText(text: String): Boolean {
-            // 切回主线程调用 ClipboardManager，避免部分安卓 ROM 后台线程访问剪贴板异常
             var copied = false
             val latch = CountDownLatch(1)
             mainHandler.post {
@@ -372,8 +510,13 @@ class FloatingWindowService : Service() {
         }
 
         @JavascriptInterface
+        fun setOpacity(percent: Int) {
+            mainHandler.post { applyPanelOpacity(percent) }
+        }
+
+        @JavascriptInterface
         fun getAppInfo(): String {
-            return """{"platform":"android","version":"1.0.0"}"""
+            return """{"platform":"android","version":"1.1.0","opacity":$panelOpacityPercent}"""
         }
     }
 

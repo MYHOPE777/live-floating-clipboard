@@ -9,6 +9,7 @@ import android.provider.Settings
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -18,12 +19,16 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var urlInput: EditText
     private lateinit var statusText: TextView
+    private lateinit var opacityLabel: TextView
+    private lateinit var opacitySeekBar: SeekBar
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         val prefs = getSharedPreferences("live_clipboard_prefs", MODE_PRIVATE)
-        val savedUrl = prefs.getString("server_url", "https://live-floating-clipboard.onrender.com/m/") ?: "https://live-floating-clipboard.onrender.com/m/"
+        val savedUrl = prefs.getString("server_url", "https://live-floating-clipboard.onrender.com/m/")
+            ?: "https://live-floating-clipboard.onrender.com/m/"
+        val savedOpacity = prefs.getInt("panel_opacity", 88).coerceIn(35, 100)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -38,10 +43,10 @@ class MainActivity : AppCompatActivity() {
         }
 
         val desc = TextView(this).apply {
-            text = "纯人工复制助手：开启悬浮球后，打开抖音直播间即可在画面上方一键复制话术，再手动粘贴发送。"
+            text = "纯人工复制助手：开启悬浮球后，打开抖音直播间即可在画面一角一键复制话术，再手动粘贴发送。"
             textSize = 13f
             setTextColor(Color.parseColor("#64748B"))
-            setPadding(0, 16, 0, 32)
+            setPadding(0, 16, 0, 28)
         }
 
         val urlLabel = TextView(this).apply {
@@ -52,10 +57,42 @@ class MainActivity : AppCompatActivity() {
 
         urlInput = EditText(this).apply {
             setText(savedUrl)
-            hint = "例如：http://你的服务器IP:3000/m/"
+            hint = "例如：https://live-floating-clipboard.onrender.com/m/"
             setSingleLine(true)
             setBackgroundColor(Color.WHITE)
             setPadding(24, 24, 24, 24)
+        }
+
+        opacityLabel = TextView(this).apply {
+            text = "悬浮窗不透明度：$savedOpacity%（可在悬浮窗顶部随时一键切换）"
+            textSize = 14f
+            setTextColor(Color.parseColor("#0F172A"))
+            setPadding(0, 32, 0, 10)
+        }
+
+        // 范围 35% ~ 100%（SeekBar 0..65 映射到 35..100）
+        opacitySeekBar = SeekBar(this).apply {
+            max = 65
+            progress = savedOpacity - 35
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    val percent = progress + 35
+                    opacityLabel.text = "悬浮窗不透明度：$percent%（可在悬浮窗顶部随时一键切换）"
+                    prefs.edit().putInt("panel_opacity", percent).apply()
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                    // 若悬浮窗已运行，实时同步新透明度
+                    if (Settings.canDrawOverlays(this@MainActivity)) {
+                        val percent = (seekBar?.progress ?: 53) + 35
+                        val updateIntent = Intent(this@MainActivity, FloatingWindowService::class.java).apply {
+                            action = FloatingWindowService.ACTION_UPDATE_OPACITY
+                            putExtra("panel_opacity", percent)
+                        }
+                        runCatching { startService(updateIntent) }
+                    }
+                }
+            })
         }
 
         statusText = TextView(this).apply {
@@ -73,8 +110,12 @@ class MainActivity : AppCompatActivity() {
                     Toast.makeText(this@MainActivity, "请输入正确的 http:// 或 https:// 地址", Toast.LENGTH_SHORT).show()
                     return@setOnClickListener
                 }
-                prefs.edit().putString("server_url", url).apply()
-                ensureOverlayPermissionAndStart(url)
+                val opacity = opacitySeekBar.progress + 35
+                prefs.edit()
+                    .putString("server_url", url)
+                    .putInt("panel_opacity", opacity)
+                    .apply()
+                ensureOverlayPermissionAndStart(url, opacity)
             }
         }
 
@@ -90,6 +131,8 @@ class MainActivity : AppCompatActivity() {
         root.addView(desc)
         root.addView(urlLabel)
         root.addView(urlInput)
+        root.addView(opacityLabel)
+        root.addView(opacitySeekBar)
         root.addView(statusText)
         root.addView(btnStart)
         root.addView(btnStop)
@@ -101,6 +144,10 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         refreshPermissionStatus()
+        val prefs = getSharedPreferences("live_clipboard_prefs", MODE_PRIVATE)
+        val savedOpacity = prefs.getInt("panel_opacity", 88).coerceIn(35, 100)
+        opacitySeekBar.progress = savedOpacity - 35
+        opacityLabel.text = "悬浮窗不透明度：$savedOpacity%（可在悬浮窗顶部随时一键切换）"
     }
 
     private fun refreshPermissionStatus() {
@@ -115,7 +162,7 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    private fun ensureOverlayPermissionAndStart(url: String) {
+    private fun ensureOverlayPermissionAndStart(url: String, opacity: Int) {
         if (!Settings.canDrawOverlays(this)) {
             Toast.makeText(this, "请先在系统设置里允许「悬浮窗」权限", Toast.LENGTH_LONG).show()
             val intent = Intent(
@@ -128,6 +175,7 @@ class MainActivity : AppCompatActivity() {
 
         val serviceIntent = Intent(this, FloatingWindowService::class.java).apply {
             putExtra("server_url", url)
+            putExtra("panel_opacity", opacity)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             ContextCompat.startForegroundService(this, serviceIntent)

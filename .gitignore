@@ -8,3 +8,4 @@ android-shell/.gradle/
 android-shell/build/
 android-shell/app/build/
 android-shell/local.properties
+*.apk
