@@ -43,7 +43,7 @@ class FloatingWindowService : Service() {
 
     companion object {
         const val ACTION_UPDATE_OPACITY = "com.liveclipboard.app.UPDATE_OPACITY"
-        private val OPACITY_PRESETS = intArrayOf(100, 85, 70, 55, 40)
+        private val OPACITY_PRESETS = intArrayOf(100, 85, 70, 55, 45)
     }
 
     private lateinit var windowManager: WindowManager
@@ -183,7 +183,7 @@ class FloatingWindowService : Service() {
     }
 
     private fun applyPanelOpacity(percent: Int) {
-        panelOpacityPercent = percent.coerceIn(35, 100)
+        panelOpacityPercent = percent.coerceIn(45, 100)
         getSharedPreferences("live_clipboard_prefs", MODE_PRIVATE)
             .edit()
             .putInt("panel_opacity", panelOpacityPercent)
@@ -191,18 +191,10 @@ class FloatingWindowService : Service() {
 
         opacityBtn?.text = "透${panelOpacityPercent}%"
         val alphaVal = panelOpacityPercent / 100f
-        panelParams?.let { params ->
-            params.alpha = alphaVal
-            panelContainer?.let { container ->
-                runCatching { windowManager.updateViewLayout(container, params) }
-            }
-        }
-        bubbleParams?.let { bParams ->
-            bParams.alpha = (alphaVal + 0.12f).coerceAtMost(1.0f)
-            bubbleView?.let { bubble ->
-                runCatching { windowManager.updateViewLayout(bubble, bParams) }
-            }
-        }
+        // 关键：严禁调低 WindowManager.LayoutParams.alpha（否则 Android 12+ 会触发防点击劫持拦截触摸！）
+        // 改为仅调节内部 View 的视觉 alpha，窗口级 alpha 永远保持 1.0f，确保低透明度下依然 100% 可点可拖！
+        panelContainer?.alpha = alphaVal
+        bubbleView?.alpha = (alphaVal + 0.12f).coerceAtMost(1.0f)
     }
 
     private fun cycleOpacity() {
@@ -256,8 +248,9 @@ class FloatingWindowService : Service() {
             gravity = Gravity.TOP or Gravity.START
             x = dp(10)
             y = dp(220)
-            alpha = (panelOpacityPercent / 100f + 0.12f).coerceAtMost(1.0f)
+            alpha = 1.0f
         }
+        bubble.alpha = (panelOpacityPercent / 100f + 0.12f).coerceAtMost(1.0f)
 
         var initX = 0
         var initY = 0
@@ -443,8 +436,9 @@ class FloatingWindowService : Service() {
             gravity = Gravity.TOP or Gravity.START
             x = dp(12)
             y = dp(90)
-            alpha = panelOpacityPercent / 100f
+            alpha = 1.0f
         }
+        container.alpha = panelOpacityPercent / 100f
 
         var pInitX = 0
         var pInitY = 0
@@ -544,7 +538,7 @@ class FloatingWindowService : Service() {
 
         @JavascriptInterface
         fun getAppInfo(): String {
-            return """{"platform":"android","version":"1.2.0","opacity":$panelOpacityPercent}"""
+            return """{"platform":"android","version":"1.3.1","opacity":$panelOpacityPercent}"""
         }
     }
 

@@ -49,7 +49,7 @@ class MainActivity : AppCompatActivity() {
 
         val prefs = getSharedPreferences("live_clipboard_prefs", MODE_PRIVATE)
         prefs.edit().putString("server_url", BUILTIN_SERVER_URL).apply()
-        val savedOpacity = prefs.getInt("panel_opacity", 88).coerceIn(35, 100)
+        val savedOpacity = prefs.getInt("panel_opacity", 88).coerceIn(45, 100)
 
         val scroll = ScrollView(this).apply {
             setBackgroundColor(Color.parseColor("#F3F6FB"))
@@ -156,18 +156,18 @@ class MainActivity : AppCompatActivity() {
         }
 
         opacitySeekBar = SeekBar(this).apply {
-            max = 65
-            progress = savedOpacity - 35
+            max = 55
+            progress = savedOpacity - 45
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                    val percent = progress + 35
+                    val percent = progress + 45
                     opacityLabel.text = "🎨 悬浮窗不透明度：$percent%（直播时也可随时调）"
                     prefs.edit().putInt("panel_opacity", percent).apply()
                 }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) {}
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {
                     if (Settings.canDrawOverlays(this@MainActivity)) {
-                        val percent = (seekBar?.progress ?: 53) + 35
+                        val percent = (seekBar?.progress ?: 43) + 45
                         val updateIntent = Intent(this@MainActivity, FloatingWindowService::class.java).apply {
                             action = FloatingWindowService.ACTION_UPDATE_OPACITY
                             putExtra("panel_opacity", percent)
@@ -189,7 +189,7 @@ class MainActivity : AppCompatActivity() {
             background = roundedBg("#2563EB", null, 12)
             setPadding(dp(16), dp(14), dp(16), dp(14))
             setOnClickListener {
-                val opacity = opacitySeekBar.progress + 35
+                val opacity = opacitySeekBar.progress + 45
                 prefs.edit()
                     .putString("server_url", BUILTIN_SERVER_URL)
                     .putInt("panel_opacity", opacity)
@@ -211,7 +211,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val versionFooter = TextView(this).apply {
-            text = "当前版本 v1.3.0 · 仅使用标准悬浮窗权限，无敏感权限"
+            text = "当前版本 v1.3.1 · 仅使用标准悬浮窗权限，无敏感权限"
             textSize = 11.5f
             gravity = Gravity.CENTER
             setTextColor(Color.parseColor("#94A3B8"))
@@ -253,8 +253,8 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         refreshPermissionStatus()
         val prefs = getSharedPreferences("live_clipboard_prefs", MODE_PRIVATE)
-        val savedOpacity = prefs.getInt("panel_opacity", 88).coerceIn(35, 100)
-        opacitySeekBar.progress = savedOpacity - 35
+        val savedOpacity = prefs.getInt("panel_opacity", 88).coerceIn(45, 100)
+        opacitySeekBar.progress = savedOpacity - 45
         opacityLabel.text = "🎨 悬浮窗不透明度：$savedOpacity%（直播时也可随时调）"
     }
 
