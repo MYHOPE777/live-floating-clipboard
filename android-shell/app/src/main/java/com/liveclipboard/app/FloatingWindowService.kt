@@ -25,6 +25,7 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -35,8 +36,6 @@ import android.webkit.WebViewClient
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlin.math.min
 
@@ -63,6 +62,7 @@ class FloatingWindowService : Service() {
     private var allowedOriginKey = ""
     private var panelOpacityPercent = 88
     private var isMediumSize = false
+    private var isPanelFocusable = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -150,12 +150,10 @@ class FloatingWindowService : Service() {
     private fun calcPanelDimensions(medium: Boolean): Pair<Int, Int> {
         val dm = resources.displayMetrics
         return if (!medium) {
-            // 默认精致小窗：不超过屏幕宽 58%、高 36%，完全不挡主播和评论区
             val w = min(dp(215), (dm.widthPixels * 0.58f).toInt())
             val h = min(dp(265), (dm.heightPixels * 0.36f).toInt())
             Pair(w, h)
         } else {
-            // 中号窗口：需要浏览更多话术时一键切换
             val w = min(dp(255), (dm.widthPixels * 0.68f).toInt())
             val h = min(dp(340), (dm.heightPixels * 0.46f).toInt())
             Pair(w, h)
@@ -169,6 +167,19 @@ class FloatingWindowService : Service() {
             @Suppress("DEPRECATION")
             WindowManager.LayoutParams.TYPE_PHONE
         }
+    }
+
+    private fun setPanelFocusable(focusable: Boolean) {
+        if (isPanelFocusable == focusable) return
+        isPanelFocusable = focusable
+        val params = panelParams ?: return
+        val container = panelContainer ?: return
+        params.flags = if (focusable) {
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+        } else {
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+        }
+        runCatching { windowManager.updateViewLayout(container, params) }
     }
 
     private fun applyPanelOpacity(percent: Int) {
@@ -203,9 +214,12 @@ class FloatingWindowService : Service() {
         isMediumSize = !isMediumSize
         sizeBtn?.text = if (isMediumSize) "缩小" else "放大"
         val (w, h) = calcPanelDimensions(isMediumSize)
+        val dm = resources.displayMetrics
         panelParams?.let { params ->
             params.width = w
             params.height = h
+            params.x = params.x.coerceIn(0, (dm.widthPixels - w).coerceAtLeast(0))
+            params.y = params.y.coerceIn(dp(24), (dm.heightPixels - h).coerceAtLeast(dp(24)))
             panelContainer?.let { container ->
                 runCatching { windowManager.updateViewLayout(container, params) }
             }
@@ -214,7 +228,11 @@ class FloatingWindowService : Service() {
 
     @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
     private fun setupFloatingViews() {
-        // 1. 创建小巧可拖拽悬浮球（44dp，不挡视野）
+        val touchSlop = ViewConfiguration.get(this).scaledTouchSlop
+        val dm = resources.displayMetrics
+
+        // 1. 小巧悬浮球（使用系统标准 touchSlop，绝不把轻点误判为拖动，且限制在屏幕内）
+        val bubbleSize = dp(46)
         val bubble = TextView(this).apply {
             text = "话术"
             textSize = 11f
@@ -229,10 +247,10 @@ class FloatingWindowService : Service() {
         }
 
         val bParams = WindowManager.LayoutParams(
-            dp(44),
-            dp(44),
+            bubbleSize,
+            bubbleSize,
             overlayWindowType(),
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
@@ -260,10 +278,16 @@ class FloatingWindowService : Service() {
                 MotionEvent.ACTION_MOVE -> {
                     val dx = (event.rawX - touchX).toInt()
                     val dy = (event.rawY - touchY).toInt()
-                    if (abs(dx) > 10 || abs(dy) > 10) moved = true
-                    bParams.x = initX + dx
-                    bParams.y = initY + dy
-                    windowManager.updateViewLayout(bubble, bParams)
+                    if (!moved && (abs(dx) > touchSlop || abs(dy) > touchSlop)) {
+                        moved = true
+                    }
+                    if (moved) {
+                        val maxX = (dm.widthPixels - bubbleSize).coerceAtLeast(0)
+                        val maxY = (dm.heightPixels - bubbleSize).coerceAtLeast(0)
+                        bParams.x = (initX + dx).coerceIn(0, maxX)
+                        bParams.y = (initY + dy).coerceIn(dp(24), maxY)
+                        runCatching { windowManager.updateViewLayout(bubble, bParams) }
+                    }
                     true
                 }
                 MotionEvent.ACTION_UP -> {
@@ -280,7 +304,7 @@ class FloatingWindowService : Service() {
         bubbleParams = bParams
         windowManager.addView(bubble, bParams)
 
-        // 2. 创建小巧悬浮 Web 面板（顶部集成：拖动条 + 透明度切换 + 尺寸切换 + 一键收起）
+        // 2. 精致悬浮 Web 面板（默认 FLAG_NOT_FOCUSABLE 不抢抖音焦点，输入时自动临时获取焦点）
         val container = object : LinearLayout(this) {
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
                 if (event.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
@@ -304,21 +328,22 @@ class FloatingWindowService : Service() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setBackgroundColor(Color.parseColor("#F1F5F9"))
-            setPadding(dp(6), dp(4), dp(6), dp(4))
+            setPadding(dp(8), dp(6), dp(6), dp(6))
+            minimumHeight = dp(34)
         }
 
         val dragHandle = TextView(this).apply {
-            text = "≡ 拖动"
+            text = "≡ 按住拖动"
             textSize = 11f
             setTextColor(Color.parseColor("#475569"))
-            setPadding(dp(4), dp(2), dp(6), dp(2))
+            setPadding(dp(2), dp(4), dp(6), dp(4))
         }
 
         val btnOpacity = TextView(this).apply {
             text = "透${panelOpacityPercent}%"
             textSize = 10f
             setTextColor(Color.parseColor("#1D4ED8"))
-            setPadding(dp(6), dp(2), dp(6), dp(2))
+            setPadding(dp(7), dp(4), dp(7), dp(4))
             background = GradientDrawable().apply {
                 cornerRadius = dp(6).toFloat()
                 setColor(Color.parseColor("#DBEAFE"))
@@ -331,7 +356,7 @@ class FloatingWindowService : Service() {
             text = "放大"
             textSize = 10f
             setTextColor(Color.parseColor("#334155"))
-            setPadding(dp(6), dp(2), dp(6), dp(2))
+            setPadding(dp(7), dp(4), dp(7), dp(4))
             background = GradientDrawable().apply {
                 cornerRadius = dp(6).toFloat()
                 setColor(Color.parseColor("#E2E8F0"))
@@ -342,10 +367,10 @@ class FloatingWindowService : Service() {
 
         val btnMini = TextView(this).apply {
             text = "─"
-            textSize = 12f
+            textSize = 13f
             setTextColor(Color.parseColor("#334155"))
             gravity = Gravity.CENTER
-            setPadding(dp(8), dp(2), dp(6), dp(2))
+            setPadding(dp(9), dp(4), dp(8), dp(4))
             setOnClickListener { collapsePanel() }
         }
 
@@ -371,6 +396,7 @@ class FloatingWindowService : Service() {
         )
 
         val wv = WebView(this).apply {
+            setLayerType(View.LAYER_TYPE_HARDWARE, null)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.allowFileAccess = false
@@ -411,7 +437,7 @@ class FloatingWindowService : Service() {
             initW,
             initH,
             overlayWindowType(),
-            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
@@ -435,9 +461,11 @@ class FloatingWindowService : Service() {
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    pParams.x = pInitX + (event.rawX - pTouchX).toInt()
-                    pParams.y = pInitY + (event.rawY - pTouchY).toInt()
-                    windowManager.updateViewLayout(container, pParams)
+                    val maxX = (dm.widthPixels - pParams.width).coerceAtLeast(0)
+                    val maxY = (dm.heightPixels - pParams.height).coerceAtLeast(dp(24))
+                    pParams.x = (pInitX + (event.rawX - pTouchX).toInt()).coerceIn(0, maxX)
+                    pParams.y = (pInitY + (event.rawY - pTouchY).toInt()).coerceIn(dp(24), maxY)
+                    runCatching { windowManager.updateViewLayout(container, pParams) }
                     true
                 }
                 else -> false
@@ -451,11 +479,13 @@ class FloatingWindowService : Service() {
     }
 
     private fun expandPanel() {
+        setPanelFocusable(false)
         bubbleView?.visibility = View.GONE
         panelContainer?.visibility = View.VISIBLE
     }
 
     private fun collapsePanel() {
+        setPanelFocusable(false)
         panelContainer?.visibility = View.GONE
         bubbleView?.visibility = View.VISIBLE
     }
@@ -485,23 +515,16 @@ class FloatingWindowService : Service() {
     inner class FloatingBridge {
         @JavascriptInterface
         fun copyText(text: String): Boolean {
-            var copied = false
-            val latch = CountDownLatch(1)
+            // 纯异步投递主线程写剪贴板与震动，绝不阻塞 WebView 线程导致卡壳！
             mainHandler.post {
-                try {
+                runCatching {
                     val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                     val clip = ClipData.newPlainText("live_script", text)
                     cm.setPrimaryClip(clip)
                     triggerHapticClick()
-                    copied = true
-                } catch (_: Exception) {
-                    copied = false
-                } finally {
-                    latch.countDown()
                 }
             }
-            runCatching { latch.await(1500, TimeUnit.MILLISECONDS) }
-            return copied
+            return true
         }
 
         @JavascriptInterface
@@ -515,8 +538,13 @@ class FloatingWindowService : Service() {
         }
 
         @JavascriptInterface
+        fun setFocusable(focusable: Boolean) {
+            mainHandler.post { setPanelFocusable(focusable) }
+        }
+
+        @JavascriptInterface
         fun getAppInfo(): String {
-            return """{"platform":"android","version":"1.1.0","opacity":$panelOpacityPercent}"""
+            return """{"platform":"android","version":"1.2.0","opacity":$panelOpacityPercent}"""
         }
     }
 

@@ -12,6 +12,28 @@ const STORAGE_KEYS = {
 const isAndroidFloating = typeof window.FloatingBridge !== 'undefined';
 if (isAndroidFloating) {
   document.body.classList.add('floating-mode');
+  // 默认不抢抖音焦点；仅当点击输入框打字时临时开启焦点弹出软键盘，离开输入框立刻归还焦点
+  const setNativeFocus = (on) => {
+    try {
+      window.FloatingBridge?.setFocusable?.(Boolean(on));
+    } catch {
+      // ignore
+    }
+  };
+  document.addEventListener('focusin', (e) => {
+    const tag = e.target?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+      setNativeFocus(true);
+    }
+  });
+  document.addEventListener('focusout', () => {
+    setTimeout(() => {
+      const tag = document.activeElement?.tagName;
+      if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+        setNativeFocus(false);
+      }
+    }, 120);
+  });
 }
 
 function getDeviceId() {
@@ -695,7 +717,10 @@ function openNicknameModal(allowCancel = true) {
   elNicknameError.classList.add('hidden');
   elBtnCancelNick.classList.toggle('hidden', !allowCancel);
   elNicknameModal.classList.remove('hidden');
-  setTimeout(() => elNicknameInput.focus(), 80);
+  if (isAndroidFloating) {
+    try { window.FloatingBridge?.setFocusable?.(true); } catch {}
+  }
+  setTimeout(() => elNicknameInput.focus(), 100);
 }
 
 async function saveNickname() {
@@ -764,7 +789,10 @@ function openPersonalModal(item) {
   elPersonalTitleInput.value = item ? item.title : '';
   elPersonalContentInput.value = item ? item.content : '';
   elPersonalModal.classList.remove('hidden');
-  setTimeout(() => elPersonalTitleInput.focus(), 80);
+  if (isAndroidFloating) {
+    try { window.FloatingBridge?.setFocusable?.(true); } catch {}
+  }
+  setTimeout(() => elPersonalTitleInput.focus(), 100);
 }
 
 function savePersonalScript() {
