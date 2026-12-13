@@ -23,7 +23,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         val prefs = getSharedPreferences("live_clipboard_prefs", MODE_PRIVATE)
-        val savedUrl = prefs.getString("server_url", "http://192.168.1.100:3000/m/") ?: "http://192.168.1.100:3000/m/"
+        val savedUrl = prefs.getString("server_url", "https://live-floating-clipboard.onrender.com/m/") ?: "https://live-floating-clipboard.onrender.com/m/"
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL

@@ -13,7 +13,7 @@
         android:allowBackup="false"
         android:label="直播悬浮小抄本"
         android:supportsRtl="true"
-        android:usesCleartextTraffic="true"
+        android:usesCleartextTraffic="false"
         android:theme="@style/Theme.AppCompat.Light.NoActionBar">
 
         <activity
